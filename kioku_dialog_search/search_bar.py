@@ -24,7 +24,8 @@ from .safety import fail_open, rollback
 
 logger = logging.getLogger("kioku_dialog_search")
 
-_TOUCH = 40
+_CONTROL_HEIGHT = 28
+_VERTICAL_GAP = 3
 _CLEAR = "×"
 
 
@@ -60,7 +61,7 @@ class DialogSearchBar(QWidget):
         self._edit.setPlaceholderText("Search")
         self._edit.setClearButtonEnabled(False)
         self._edit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self._edit.setMinimumHeight(_TOUCH)
+        self._edit.setMinimumHeight(_CONTROL_HEIGHT)
         self._edit.setAccessibleName("Search")
         self._edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -69,8 +70,8 @@ class DialogSearchBar(QWidget):
         self._clear_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._clear_btn.setAutoDefault(False)
         self._clear_btn.setDefault(False)
-        self._clear_btn.setFixedSize(_TOUCH, _TOUCH)
-        # Anki's Windows theme adds 25px padding per side, which blanks the 40px ×.
+        self._clear_btn.setFixedSize(40, _CONTROL_HEIGHT)
+        # Anki's Windows theme adds 25px padding per side, which hides the ×.
         self._clear_btn.setStyleSheet("QPushButton { padding: 0; font-size: 20px; }")
         self._clear_btn.setAccessibleName("Clear search")
         self._clear_btn.setToolTip("Clear search")
@@ -85,8 +86,8 @@ class DialogSearchBar(QWidget):
         self._count.setMinimumWidth(56)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 4)
-        root.setSpacing(4)
+        root.setContentsMargins(0, 0, 0, _VERTICAL_GAP)
+        root.setSpacing(_VERTICAL_GAP)
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
@@ -113,7 +114,7 @@ class DialogSearchBar(QWidget):
                 pill.setFocusPolicy(Qt.FocusPolicy.NoFocus)
                 pill.setAutoDefault(False)
                 pill.setDefault(False)
-                pill.setMinimumHeight(_TOUCH)
+                pill.setMinimumHeight(_CONTROL_HEIGHT)
                 pill.setMinimumWidth(72)
                 pill.setAccessibleName(label)
                 group.addButton(pill)
