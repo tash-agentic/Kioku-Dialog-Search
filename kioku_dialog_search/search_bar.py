@@ -70,6 +70,8 @@ class DialogSearchBar(QWidget):
         self._clear_btn.setAutoDefault(False)
         self._clear_btn.setDefault(False)
         self._clear_btn.setFixedSize(_TOUCH, _TOUCH)
+        # Anki's Windows theme adds 25px padding per side, which blanks the 40px ×.
+        self._clear_btn.setStyleSheet("QPushButton { padding: 0; font-size: 20px; }")
         self._clear_btn.setAccessibleName("Clear search")
         self._clear_btn.setToolTip("Clear search")
 

@@ -64,7 +64,7 @@ def _strip_invalid_selection(dialog):
             item.setSelected(False)
 
 
-def _before_sanitize_selection(self):
+def _before_sanitize_selection(self, *args, **kwargs):
     # Anki indexes self.addons inside its native selection helpers.
     with AddonRedrawSignalBlock(self):
         _strip_invalid_selection(self)
@@ -87,13 +87,13 @@ def _reconcile_current_row(dialog, preferred_dir=None):
         )
 
 
-def _before_selection_changed(self):
+def _before_selection_changed(self, *args, **kwargs):
     with AddonRedrawSignalBlock(self):
         _strip_invalid_selection(self)
         _reconcile_current_row(self)
 
 
-def _after_selection_changed(self, result, context):
+def _after_selection_changed(self, result, context, *args, **kwargs):
     if _bar(self) is not None:
         self.form.toggleEnabled.setEnabled(
             not _filter_active(self) or bool(_visible_selected_rows(self))
@@ -132,7 +132,7 @@ def apply_filter(dialog):
     _refresh_native_state(dialog)
 
 
-def _before_redraw(self):
+def _before_redraw(self, *args, **kwargs):
     if not hasattr(self, "addons"):
         return None
     widget = self.form.addonList
@@ -146,7 +146,7 @@ def _before_redraw(self):
     return selected, current
 
 
-def _after_redraw(self, result, context):
+def _after_redraw(self, result, context, *args, **kwargs):
     if context is None:
         return result
     selected, current = context
@@ -160,11 +160,11 @@ def _after_redraw(self, result, context):
     return result
 
 
-def _guard_item_selected(self, row_int):
+def _guard_item_selected(self, row_int, *args, **kwargs):
     return _row_visible(self, row_int)
 
 
-def _guard_toggle_enabled(self):
+def _guard_toggle_enabled(self, *args, **kwargs):
     return not _filter_active(self) or bool(_visible_selected_rows(self))
 
 

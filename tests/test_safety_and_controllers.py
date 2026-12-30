@@ -949,7 +949,10 @@ def test_addon_signal_block_releases_if_native_redraw_raises():
     assert raised is True
     assert dialog.form.addonList.signalsBlocked() is False
     assert dialog.form.addonList.selectionModel().signalsBlocked() is False
-    assert getattr(dialog, "_kioku_in_redraw", False) is False
+    assert dialog._kioku_redraw_block is None
+    dialog._kioku_search_bar.query = "not found"
+    apply_filter(dialog)
+    assert dialog._kioku_search_bar.counts[-1] == (0, 1)
     dialog._onAddonSelectionChanged()
     assert dialog.form.addonList.signalsBlocked() is False
 
