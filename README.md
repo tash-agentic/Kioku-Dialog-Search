@@ -63,3 +63,7 @@ After iPhone and desktop testing, tag the approved commit `v1.1.0` for stable.
 Use increasing versions. The dev branch alone does not publish. Both tags
 run Windows and Linux tests and publish the archive and checksum using only
 GitHub Actions' built-in release permission. Keep the repository public.
+
+Anki may still display the version from the last manual install because the
+updater leaves host metadata untouched. The installed code version determines
+which updates are eligible.

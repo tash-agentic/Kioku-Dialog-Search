@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 import sys
 from types import SimpleNamespace
 from zipfile import ZipFile
@@ -100,3 +99,29 @@ def test_registration(monkeypatch):
     starts[0]()
     assert jobs[1][0]() == ("stable", False)
 
+
+def test_incomplete_package(tmp_path):
+    tag = "v1.2.3"
+    data = io.BytesIO()
+    with ZipFile(build(tag, tmp_path)) as original, ZipFile(data, "w") as partial:
+        for name in original.namelist():
+            if name != "kioku_dialog_search/safety.py":
+                partial.writestr(name, original.read(name))
+    with pytest.raises(ValueError, match="Incomplete"):
+        u.unpack(data.getvalue(), tag)
+
+
+def test_failed_recovery_keeps_backup(tmp_path, monkeypatch):
+    monkeypatch.setattr(u, "ROOT", tmp_path)
+    (tmp_path / "__init__.py").write_bytes(b"original")
+    replace = u.os.replace
+
+    def fail(src, dest):
+        if dest.name == "updater.py" or "old" in src.parts:
+            raise PermissionError()
+        replace(src, dest)
+
+    monkeypatch.setattr(u.os, "replace", fail)
+    with pytest.raises(u.RecoveryError):
+        u.install({"__init__.py": b"new", "updater.py": b"new"})
+    assert next(tmp_path.glob("*/old/__init__.py")).read_bytes() == b"original"

@@ -10,6 +10,7 @@ import re
 import shutil
 import tempfile
 import time
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -78,9 +79,16 @@ def unpack(data, tag):
             or f'VERSION = "{tag[1:]}"'.encode() not in files["updater.py"]):
         raise ValueError("Incorrect package or version")
     required = {"__init__.py", "kioku_dialog_search/__init__.py", "kioku_dialog_search/hooks.py"}
-    if not required <= files.keys():
+    required.update(f"kioku_dialog_search/{module}.py" for module in
+                    ("addons_dialog", "filter_engine", "models_dialog", "safety", "search_bar"))
+    if (not required <= files.keys() or
+            f'__version__ = "{tag[1:]}"'.encode() not in files["kioku_dialog_search/__init__.py"]):
         raise ValueError("Incomplete package")
     return files
+
+
+class RecoveryError(RuntimeError):
+    pass
 
 
 def install(files):
@@ -115,6 +123,8 @@ def install(files):
                 except OSError:
                     keep = True
                     LOG.exception("Rollback failed. Backup retained at %s", stage)
+            if keep:
+                raise RecoveryError(f"Backup retained at {stage}")
             raise
     finally:
         if not keep:
@@ -162,7 +172,16 @@ def register():
             busy = False
             try:
                 message = future.result()
+            except RecoveryError:
+                LOG.exception("Incomplete update rollback")
+                tooltip("Update recovery failed. Reinstall Kioku Dialog Search from GitHub.")
+                return
+            except (URLError, TimeoutError, ConnectionError):
+                if manual:
+                    tooltip("Could not reach GitHub Releases.")
+                return
             except Exception:
+                LOG.exception("Could not check or install the update")
                 if manual:
                     tooltip("Could not check or install the update.")
                 return
@@ -187,4 +206,3 @@ def register():
     gui_hooks.profile_did_open.append(startup)
     action = mw.form.menuTools.addAction("Check for Updates (Kioku Dialog Search)")
     action.triggered.connect(lambda *_: start(True))
-

@@ -5,8 +5,9 @@ import logging
 try:
     from . import updater
     updater.register()
-except ImportError:
-    pass
+except ModuleNotFoundError as exc:
+    if exc.name != "aqt":
+        logging.getLogger(__name__).exception("Missing updater dependency")
 except Exception:
     logging.getLogger(__name__).exception('Updater unavailable')
 
