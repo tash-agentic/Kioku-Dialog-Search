@@ -17,6 +17,8 @@ from kioku_dialog_search.config_dialog import (
     DIALOG_TITLE,
     STABLE_RECOMMENDATION,
     TAB_SPECS,
+    UNKNOWN_VERSION,
+    installed_version,
     normalize_channel,
     normalize_config,
     open_config_dialog,
@@ -496,6 +498,8 @@ def test_open_config_dialog_defaults_recommendation_and_cancel(fake_anki):
         seen["wrapped"] = dialog.findChild(
             FakeLabel, "kiokuStableRecommendation"
         ).wordWrap()
+        version_label = dialog.findChild(FakeLabel, "kiokuInstalledVersion")
+        seen["version_text"] = version_label.text() if version_label else None
         checkbox = dialog.findChild(FakeCheckBox, "kiokuAutoUpdate")
         seen["auto_update"] = checkbox.isChecked()
         seen["check_button"] = dialog.findChild(FakePushButton, "kiokuCheckUpdatesNow")
@@ -513,6 +517,7 @@ def test_open_config_dialog_defaults_recommendation_and_cancel(fake_anki):
     assert seen["wrapped"] is True
     assert seen["auto_update"] is True
     assert seen["check_button"] is None
+    assert seen["version_text"] == f"Installed version: {installed_version()}"
 
 
 def test_open_config_dialog_save_writes_merged_config(fake_anki):
@@ -540,6 +545,8 @@ def test_open_config_dialog_save_writes_merged_config(fake_anki):
     assert written["auto_update"] is False
     assert written["kept"] == "yes"
     assert written["another"] == 3
+    assert "installed_version" not in written
+    assert "human_version" not in written
 
 
 def test_open_config_dialog_check_for_updates_button(fake_anki):
@@ -710,3 +717,44 @@ def test_open_config_action_logs_tooltip_failure_and_still_signals_fallback(
     assert any(
         "error notification" in record.message for record in caplog.records
     )
+
+
+def test_installed_version_reads_package_then_manifest(monkeypatch, tmp_path):
+    import kioku_dialog_search as package
+    import kioku_dialog_search.config_dialog as config_dialog
+
+    assert installed_version() == package.__version__
+
+    monkeypatch.setattr(package, "__version__", "  1.1.0-nightly.6  ")
+    assert installed_version() == "1.1.0-nightly.6"
+
+    monkeypatch.setattr(package, "__version__", "   ")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text('{"human_version": "1.2.3-nightly.4"}', encoding="utf-8")
+    monkeypatch.setattr(config_dialog, "_MANIFEST_PATH", manifest)
+    assert installed_version() == "1.2.3-nightly.4"
+
+    manifest.write_text("not-json", encoding="utf-8")
+    assert installed_version() == UNKNOWN_VERSION
+
+    manifest.write_text('{"human_version": ""}', encoding="utf-8")
+    assert installed_version() == UNKNOWN_VERSION
+
+
+def test_open_config_dialog_shows_nightly_installed_version(fake_anki, monkeypatch):
+    import kioku_dialog_search as package
+
+    monkeypatch.setattr(package, "__version__", "1.1.0-nightly.6")
+    seen = {}
+
+    def hook(dialog):
+        label = dialog.findChild(FakeLabel, "kiokuInstalledVersion")
+        seen["version_text"] = label.text() if label else None
+        _click(dialog, "Save")
+
+    FakeDialog.exec_hook = hook
+    assert open_config_dialog("kioku_dialog_search") is True
+    assert seen["version_text"] == "Installed version: 1.1.0-nightly.6"
+    written = fake_anki.writes[0][1]
+    assert "1.1.0-nightly.6" not in written.values()
+    assert written["update_channel"] == "stable"

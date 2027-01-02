@@ -45,9 +45,9 @@ Older builds without the updater need one manual install. No AnkiWeb account,
 GitHub login or personal token is needed.
 
 Open **Tools → Add-ons → Kioku Dialog Search → Config**. The **General** tab
-has an **Update Channel** selector for **Stable** or **Nightly**, plus a toggle
-for automatic updates at startup. The channel defaults to **Stable**. Regular
-users should stay on Stable.
+shows the installed release version, an **Update Channel** selector for
+**Stable** or **Nightly**, plus a toggle for automatic updates at startup.
+The channel defaults to **Stable**. Regular users should stay on Stable.
 
 Automatic update checks run on every app startup. On **Stable**, the add-on
 checks only stable releases. On **Nightly**, it checks nightly pre-releases and
@@ -72,5 +72,5 @@ paths publish the archive and checksum using only GitHub Actions' built-in
 release permission. Keep the repository public.
 
 Anki may still display the version from the last manual install because the
-updater leaves host metadata untouched. The installed code version determines
-which updates are eligible.
+updater leaves host metadata untouched. The Config dialog shows the installed
+code version, which determines which updates are eligible.
