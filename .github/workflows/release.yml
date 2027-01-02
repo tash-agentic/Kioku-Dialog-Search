@@ -2,6 +2,7 @@ name: Test and release
 on:
   pull_request:
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
@@ -22,6 +23,28 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pytest
       - run: python -m pytest -q
+  publish-nightly:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Compute nightly tag
+        run: |
+          BASE_VERSION=$(python -c "import json; print(json.load(open('manifest.json', encoding='utf-8'))['human_version'])")
+          echo "TAG=v${BASE_VERSION}-nightly.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+      - run: python tools/package.py "$TAG" dist
+      - name: Publish nightly pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" dist/* --target "$GITHUB_SHA" --prerelease --latest=false --title "Nightly ($TAG)" --generate-notes
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: test
@@ -41,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           flags=(--latest)
-          if [[ "$GITHUB_REF_NAME" == *-dev.* ]]; then
+          if [[ "$GITHUB_REF_NAME" == *-dev.* || "$GITHUB_REF_NAME" == *-nightly.* ]]; then
             flags=(--prerelease --latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes "${flags[@]}"

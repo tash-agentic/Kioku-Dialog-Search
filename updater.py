@@ -9,7 +9,6 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
-import time
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -23,13 +22,21 @@ LIMIT = 4 << 20
 LOG = logging.getLogger(__name__)
 
 
+def normalize_channel(channel):
+    if isinstance(channel, str) and channel.strip().lower() in ("nightly", "dev"):
+        return "nightly"
+    return "stable"
+
+
 def version(tag):
     number = r"(0|[1-9][0-9]*)"
-    match = re.fullmatch(rf"v{number}\.{number}\.{number}(?:-dev\.([1-9][0-9]*))?", tag)
+    match = re.fullmatch(
+        rf"v{number}\.{number}\.{number}(?:-(dev|nightly)\.([1-9][0-9]*))?", tag)
     if not match:
         raise ValueError("Invalid release tag")
-    major, minor, patch, dev = match.groups()
-    return int(major), int(minor), int(patch), dev is None, int(dev or 0)
+    major, minor, patch, kind, serial = match.groups()
+    rank = {None: 1, "nightly": 2, "dev": 0}[kind]
+    return int(major), int(minor), int(patch), rank, int(serial or 0)
 
 
 def fetch(url, limit=LIMIT):
@@ -42,18 +49,21 @@ def fetch(url, limit=LIMIT):
 
 
 def candidate(channel):
-    releases = (json.loads(fetch(API + "?per_page=100")) if channel == "dev"
+    channel = normalize_channel(channel)
+    releases = (json.loads(fetch(API + "?per_page=100")) if channel == "nightly"
                 else [json.loads(fetch(API + "/latest"))])
     choices = {}
     for release in releases:
+        if release["draft"]:
+            continue
         tag = release["tag_name"]
         try:
             key = version(tag)
         except ValueError:
             continue
-        if release["draft"] or release["prerelease"] != (not key[3]):
+        if release["prerelease"] != (key[3] != 1):
             continue
-        if channel != "dev" and not key[3]:
+        if channel == "stable" and (release["prerelease"] or key[3] != 1):
             continue
         if key > version("v" + VERSION):
             choices[key] = tag
@@ -80,7 +90,8 @@ def unpack(data, tag):
         raise ValueError("Incorrect package or version")
     required = {"__init__.py", "kioku_dialog_search/__init__.py", "kioku_dialog_search/hooks.py"}
     required.update(f"kioku_dialog_search/{module}.py" for module in
-                    ("addons_dialog", "filter_engine", "models_dialog", "safety", "search_bar"))
+                    ("addons_dialog", "config_dialog", "filter_engine", "models_dialog",
+                     "safety", "search_bar"))
     if (not required <= files.keys() or
             f'__version__ = "{tag[1:]}"'.encode() not in files["kioku_dialog_search/__init__.py"]):
         raise ValueError("Incomplete package")
@@ -132,10 +143,6 @@ def install(files):
 
 
 def check(channel, manual):
-    stamp = ROOT / ".last-check"
-    if not manual and stamp.exists() and 0 <= time.time() - stamp.stat().st_mtime < 86400:
-        return None
-    stamp.touch()
     tag = candidate(channel)
     if not tag:
         return "No newer release found."
@@ -153,6 +160,8 @@ def register():
 
     busy = False
     installed = None
+    startup_checked = False
+    addon_module = (__package__ or __name__).split(".")[0]
 
     def start(manual=False):
         nonlocal busy
@@ -162,10 +171,10 @@ def register():
             if manual:
                 tooltip(installed or "Already checking for updates.")
             return
-        config = mw.addonManager.getConfig(__name__) or {}
+        config = mw.addonManager.getConfig(addon_module) or {}
         if not manual and not config.get("auto_update", True):
             return
-        channel = config.get("update_channel", "stable")
+        channel = normalize_channel(config.get("update_channel", "stable"))
 
         def done(future):
             nonlocal busy, installed
@@ -198,11 +207,26 @@ def register():
             raise
 
     def startup(*_):
+        nonlocal startup_checked
+        if startup_checked:
+            return
+        startup_checked = True
         try:
             start()
         except Exception:
             LOG.exception("Could not start update check")
 
+    def open_config():
+        try:
+            from .kioku_dialog_search.config_dialog import open_config_dialog
+        except ImportError:
+            from kioku_dialog_search.config_dialog import open_config_dialog
+        open_config_dialog(addon_module, on_check_updates=lambda: start(True))
+
     gui_hooks.profile_did_open.append(startup)
     action = mw.form.menuTools.addAction("Check for Updates (Kioku Dialog Search)")
     action.triggered.connect(lambda *_: start(True))
+    try:
+        mw.addonManager.setConfigAction(addon_module, open_config)
+    except Exception:
+        LOG.exception("Could not register config action")
