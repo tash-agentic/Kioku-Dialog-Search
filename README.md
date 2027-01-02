@@ -38,31 +38,38 @@ python -m pip install pytest; if ($LASTEXITCODE -eq 0) { python tests/test_repo_
 
 ## GitHub updates
 
-Install **kioku-dialog-search.ankiaddon** from the [latest stable release](https://github.com/tash-agentic/Kioku-Dialog-Search/releases/latest).
+Install **kioku-dialog-search.ankiaddon** from the [latest stable release](https://github.com/tash-agentic/Kioku-Dialog-Search/releases/latest)
+(or from [GitHub Releases](https://github.com/tash-agentic/Kioku-Dialog-Search/releases)
+for pre-release builds before the first Stable release is published).
 Older builds without the updater need one manual install. No AnkiWeb account,
-GitHub login or personal token is needed. The first profile open checks public
-GitHub Releases in the background at most once per day. Restart after an update.
-Offline checks are silent. **Tools → Check for Updates (Kioku Dialog Search)**
-bypasses the timer even with automatic updates disabled.
+GitHub login or personal token is needed.
 
-In Add-ons → Kioku Dialog Search → Config, leave `"update_channel": "stable"`
-and `"auto_update": true` for normal use. Set the channel to `"dev"` for early
-builds. Install a pre-release first for testing before the first stable release.
-Dev selects the highest newer stable or dev version among the latest 100 releases.
-Stable uses GitHub's latest stable release. Switching channels never downgrades.
-Settings in meta.json are preserved. Updates replace bundled code, so keep
-local customizations elsewhere. GitHub repository write access is trusted.
-The SHA-256 file detects corruption, not a compromised publisher. If a swap
-fails, the updater restores changed files and retains backups if recovery fails.
-Avoid quitting during installation. Reinstall from Releases if interrupted.
+Open **Tools → Add-ons → Kioku Dialog Search → Config**. The **General** tab
+has an **Update Channel** selector for **Stable** or **Nightly**, plus a toggle
+for automatic updates at startup. The channel defaults to **Stable**. Regular
+users should stay on Stable.
+
+Automatic update checks run on every app startup. On **Stable**, the add-on
+checks only stable releases. On **Nightly**, it checks nightly pre-releases and
+newer stable releases. Offline checks stay silent. **Tools → Check for Updates
+(Kioku Dialog Search)** runs a manual check even when automatic updates are
+disabled. Restart after an update.
+
+Switching channels never downgrades. Settings in meta.json are preserved.
+Updates replace bundled code, so keep local customizations elsewhere. GitHub
+repository write access is trusted. The SHA-256 file detects corruption, not a
+compromised publisher. If a swap fails, the updater restores changed files and
+retains backups if recovery fails. Avoid quitting during installation. Reinstall
+from Releases if interrupted.
 
 ## Publishing
 
-Push a tag such as `v1.1.0-dev.1` on the tested commit for a pre-release.
-After iPhone and desktop testing, tag the approved commit `v1.1.0` for stable.
-Use increasing versions. The dev branch alone does not publish. Both tags
-run Windows and Linux tests and publish the archive and checksum using only
-GitHub Actions' built-in release permission. Keep the repository public.
+Every pull request merged to `main` runs Windows and Linux tests, then
+automatically publishes a **Nightly** pre-release tagged `vX.Y.Z-nightly.<run>`.
+Tagging `vX.Y.Z` publishes a **Stable** release. Tagging `vX.Y.Z-dev.N` or
+`vX.Y.Z-nightly.N` publishes a pre-release. Use increasing versions. Both
+paths publish the archive and checksum using only GitHub Actions' built-in
+release permission. Keep the repository public.
 
 Anki may still display the version from the last manual install because the
 updater leaves host metadata untouched. The installed code version determines
