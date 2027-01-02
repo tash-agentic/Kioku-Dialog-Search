@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -83,7 +84,20 @@ def _build_general_tab(qt, parent, config, on_check_updates):
 
         def _run_check(*_args):
             try:
-                on_check_updates()
+                selected_channel = normalize_channel(combo.currentData())
+                params = inspect.signature(on_check_updates).parameters
+                accepts_arg = any(
+                    p.kind in (
+                        inspect.Parameter.POSITIONAL_ONLY,
+                        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                        inspect.Parameter.VAR_POSITIONAL,
+                    )
+                    for p in params.values()
+                )
+                if accepts_arg:
+                    on_check_updates(selected_channel)
+                else:
+                    on_check_updates()
             except Exception:
                 logger.exception("Check for updates from the config dialog failed")
 
@@ -161,8 +175,17 @@ def _dialog_accepted(qt, result) -> bool:
     return result == accepted
 
 
-def open_config_dialog(addon_module: str, on_check_updates=None) -> bool:
-    """Show the settings dialog. Returns True if the user saved, else False."""
+def _notify_error(message: str) -> None:
+    try:
+        from aqt.utils import tooltip
+
+        tooltip(message)
+    except Exception:
+        pass
+
+
+def _show_config_dialog(addon_module: str, on_check_updates=None) -> str:
+    """Internal runner returning 'saved', 'cancelled', or 'error'."""
     try:
         from aqt import mw
         import aqt.qt as qt
@@ -172,7 +195,6 @@ def open_config_dialog(addon_module: str, on_check_updates=None) -> bool:
 
         dialog = qt.QDialog(mw)
         dialog.setWindowTitle(DIALOG_TITLE)
-        dialog.setMinimumWidth(420)
 
         root = qt.QVBoxLayout(dialog)
         tabs = qt.QTabWidget(dialog)
@@ -191,15 +213,31 @@ def open_config_dialog(addon_module: str, on_check_updates=None) -> bool:
         root.addWidget(buttons)
 
         if not _dialog_accepted(qt, dialog.exec()):
-            return False
+            return "cancelled"
 
         merged = dict(config)
         for collector in collectors:
             collector(merged)
         merged["update_channel"] = normalize_channel(merged.get("update_channel"))
         merged["auto_update"] = bool(merged.get("auto_update", True))
-        mw.addonManager.writeConfig(addon_module, merged)
-        return True
+        try:
+            mw.addonManager.writeConfig(addon_module, merged)
+        except Exception:
+            logger.exception("Could not save the config dialog settings")
+            _notify_error("Could not save Kioku Dialog Search settings.")
+            return "error"
+        return "saved"
     except Exception:
         logger.exception("Could not open or save the config dialog")
-        return False
+        _notify_error("Could not open Kioku Dialog Search settings.")
+        return "error"
+
+
+def open_config_dialog(addon_module: str, on_check_updates=None) -> bool:
+    """Show the settings dialog. Returns True if the user saved, else False."""
+    return _show_config_dialog(addon_module, on_check_updates=on_check_updates) == "saved"
+
+
+def open_config_action(addon_module: str, on_check_updates=None) -> bool:
+    """Anki setConfigAction callback: False triggers Anki's native JSON fallback."""
+    return _show_config_dialog(addon_module, on_check_updates=on_check_updates) != "error"

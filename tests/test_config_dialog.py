@@ -616,3 +616,69 @@ def test_open_config_dialog_missing_config_defaults_to_stable(fake_anki):
     assert seen["channel"] == "stable"
     assert fake_anki.writes[0][1]["update_channel"] == "stable"
     assert fake_anki.writes[0][1]["auto_update"] is True
+
+
+def test_check_for_updates_passes_unsaved_channel_both_directions(fake_anki):
+    from kioku_dialog_search.config_dialog import open_config_action
+
+    # Direction 1: saved nightly -> switch to stable -> check -> cancel
+    fake_anki.state["value"] = {"update_channel": "nightly", "auto_update": True}
+    checked = []
+
+    def hook_to_stable(dialog):
+        combo = dialog.findChild(FakeComboBox, "kiokuUpdateChannel")
+        assert combo.currentData() == "nightly"
+        combo.setCurrentIndex(combo.findData("stable"))
+        dialog.findChild(FakePushButton, "kiokuCheckUpdatesNow").click()
+        _click(dialog, "Cancel")
+
+    FakeDialog.exec_hook = hook_to_stable
+    assert (
+        open_config_action(
+            "kioku_dialog_search", on_check_updates=lambda ch: checked.append(ch)
+        )
+        is True
+    )
+    assert checked == ["stable"]
+    assert fake_anki.writes == []
+
+    # Direction 2: saved stable -> switch to nightly -> check -> cancel
+    fake_anki.state["value"] = {"update_channel": "stable", "auto_update": True}
+    checked.clear()
+
+    def hook_to_nightly(dialog):
+        combo = dialog.findChild(FakeComboBox, "kiokuUpdateChannel")
+        assert combo.currentData() == "stable"
+        combo.setCurrentIndex(combo.findData("nightly"))
+        dialog.findChild(FakePushButton, "kiokuCheckUpdatesNow").click()
+        _click(dialog, "Cancel")
+
+    FakeDialog.exec_hook = hook_to_nightly
+    assert (
+        open_config_action(
+            "kioku_dialog_search", on_check_updates=lambda ch: checked.append(ch)
+        )
+        is True
+    )
+    assert checked == ["nightly"]
+    assert fake_anki.writes == []
+
+
+def test_open_config_action_write_failure_notifies_and_signals_fallback(
+    fake_anki, monkeypatch
+):
+    from types import SimpleNamespace
+    from kioku_dialog_search.config_dialog import open_config_action
+
+    tooltips = []
+    monkeypatch.setitem(
+        sys.modules, "aqt.utils", SimpleNamespace(tooltip=tooltips.append)
+    )
+
+    def fail_write(_name, _data):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(fake_anki.mw.addonManager, "writeConfig", fail_write)
+    FakeDialog.exec_hook = lambda dialog: _click(dialog, "Save")
+    assert open_config_action("kioku_dialog_search") is False
+    assert any("Could not save" in msg for msg in tooltips)

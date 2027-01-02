@@ -191,3 +191,58 @@ def test_failed_recovery_keeps_backup(tmp_path, monkeypatch):
     with pytest.raises(u.RecoveryError):
         u.install({"__init__.py": b"new", "updater.py": b"new"})
     assert next(tmp_path.glob("*/old/__init__.py")).read_bytes() == b"original"
+
+
+def test_nightly_ignores_higher_dev_releases(monkeypatch):
+    monkeypatch.setattr(u, "VERSION", "1.1.0")
+    rows = [release("v1.2.0-dev.1"), release("v1.1.0-nightly.2"), release("v1.1.0")]
+    monkeypatch.setattr(
+        u,
+        "fetch",
+        lambda url: json.dumps(rows if "?" in url else release("v1.1.0")),
+    )
+    assert u.candidate("nightly") == "v1.1.0-nightly.2"
+
+
+def test_nightly_checks_latest_stable_outside_first_page(monkeypatch):
+    monkeypatch.setattr(u, "VERSION", "1.1.0")
+    rows = [release("v1.1.0-nightly.5")]
+
+    def fetch_with_stable(url):
+        if "?" in url:
+            return json.dumps(rows)
+        return json.dumps(release("v1.2.0"))
+
+    monkeypatch.setattr(u, "fetch", fetch_with_stable)
+    assert u.candidate("nightly") == "v1.2.0"
+
+    def fetch_without_stable(url):
+        if "?" in url:
+            return json.dumps(rows)
+        raise u.URLError("404 Not Found")
+
+    monkeypatch.setattr(u, "fetch", fetch_without_stable)
+    assert u.candidate("nightly") == "v1.1.0-nightly.5"
+
+
+def test_config_action_passes_selected_channel_and_returns_fallback(monkeypatch):
+    config = {"auto_update": True, "update_channel": "nightly"}
+    starts, clicks, jobs, config_actions, titles = _register_fakes(monkeypatch, config)
+    captured = {}
+
+    def fake_open_action(addon_module, on_check_updates=None):
+        captured["addon_module"] = addon_module
+        on_check_updates("stable")
+        return True
+
+    import kioku_dialog_search.config_dialog as cfg
+
+    monkeypatch.setattr(cfg, "open_config_action", fake_open_action)
+    assert config_actions[0][1]() is True
+    assert jobs[0][0]() == ("stable", True)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("dialog boom")
+
+    monkeypatch.setattr(cfg, "open_config_action", boom)
+    assert config_actions[0][1]() is False

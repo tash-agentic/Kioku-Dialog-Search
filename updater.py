@@ -50,8 +50,14 @@ def fetch(url, limit=LIMIT):
 
 def candidate(channel):
     channel = normalize_channel(channel)
-    releases = (json.loads(fetch(API + "?per_page=100")) if channel == "nightly"
-                else [json.loads(fetch(API + "/latest"))])
+    if channel == "nightly":
+        releases = list(json.loads(fetch(API + "?per_page=100")))
+        try:
+            releases.append(json.loads(fetch(API + "/latest")))
+        except URLError:
+            pass
+    else:
+        releases = [json.loads(fetch(API + "/latest"))]
     choices = {}
     for release in releases:
         if release["draft"]:
@@ -60,6 +66,8 @@ def candidate(channel):
         try:
             key = version(tag)
         except ValueError:
+            continue
+        if key[3] == 0:
             continue
         if release["prerelease"] != (key[3] != 1):
             continue
@@ -163,7 +171,7 @@ def register():
     startup_checked = False
     addon_module = (__package__ or __name__).split(".")[0]
 
-    def start(manual=False):
+    def start(manual=False, channel=None):
         nonlocal busy
         from aqt.utils import tooltip
 
@@ -174,7 +182,11 @@ def register():
         config = mw.addonManager.getConfig(addon_module) or {}
         if not manual and not config.get("auto_update", True):
             return
-        channel = normalize_channel(config.get("update_channel", "stable"))
+        selected = (
+            normalize_channel(channel)
+            if channel is not None
+            else normalize_channel(config.get("update_channel", "stable"))
+        )
 
         def done(future):
             nonlocal busy, installed
@@ -201,7 +213,7 @@ def register():
 
         busy = True
         try:
-            mw.taskman.run_in_background(lambda: check(channel, manual), done)
+            mw.taskman.run_in_background(lambda: check(selected, manual), done)
         except Exception:
             busy = False
             raise
@@ -218,10 +230,17 @@ def register():
 
     def open_config():
         try:
-            from .kioku_dialog_search.config_dialog import open_config_dialog
-        except ImportError:
-            from kioku_dialog_search.config_dialog import open_config_dialog
-        open_config_dialog(addon_module, on_check_updates=lambda: start(True))
+            try:
+                from .kioku_dialog_search.config_dialog import open_config_action
+            except ImportError:
+                from kioku_dialog_search.config_dialog import open_config_action
+            return open_config_action(
+                addon_module,
+                on_check_updates=lambda channel=None: start(True, channel=channel),
+            )
+        except Exception:
+            LOG.exception("Could not open config dialog")
+            return False
 
     gui_hooks.profile_did_open.append(startup)
     action = mw.form.menuTools.addAction("Check for Updates (Kioku Dialog Search)")
