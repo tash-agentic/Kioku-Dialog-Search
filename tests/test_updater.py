@@ -219,10 +219,21 @@ def test_nightly_checks_latest_stable_outside_first_page(monkeypatch):
     def fetch_without_stable(url):
         if "?" in url:
             return json.dumps(rows)
-        raise u.URLError("404 Not Found")
+        raise u.HTTPError(url, 404, "Not Found", hdrs=None, fp=None)
 
     monkeypatch.setattr(u, "fetch", fetch_without_stable)
     assert u.candidate("nightly") == "v1.1.0-nightly.5"
+
+    for code in (403, 503):
+        def fetch_http_error(url, status=code):
+            if "?" in url:
+                return json.dumps(rows)
+            raise u.HTTPError(url, status, "Error", hdrs=None, fp=None)
+
+        monkeypatch.setattr(u, "fetch", fetch_http_error)
+        with pytest.raises(u.HTTPError) as exc_info:
+            u.candidate("nightly")
+        assert exc_info.value.code == code
 
 
 def test_config_action_passes_selected_channel_and_returns_fallback(monkeypatch):

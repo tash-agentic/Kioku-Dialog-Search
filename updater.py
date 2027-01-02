@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -54,8 +54,9 @@ def candidate(channel):
         releases = list(json.loads(fetch(API + "?per_page=100")))
         try:
             releases.append(json.loads(fetch(API + "/latest")))
-        except URLError:
-            pass
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
     else:
         releases = [json.loads(fetch(API + "/latest"))]
     choices = {}

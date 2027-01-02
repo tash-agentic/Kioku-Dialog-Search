@@ -38,7 +38,9 @@ python -m pip install pytest; if ($LASTEXITCODE -eq 0) { python tests/test_repo_
 
 ## GitHub updates
 
-Install **kioku-dialog-search.ankiaddon** from the [latest stable release](https://github.com/tash-agentic/Kioku-Dialog-Search/releases/latest).
+Install **kioku-dialog-search.ankiaddon** from the [latest stable release](https://github.com/tash-agentic/Kioku-Dialog-Search/releases/latest)
+(or from [GitHub Releases](https://github.com/tash-agentic/Kioku-Dialog-Search/releases)
+for pre-release builds before the first Stable release is published).
 Older builds without the updater need one manual install. No AnkiWeb account,
 GitHub login or personal token is needed.
 

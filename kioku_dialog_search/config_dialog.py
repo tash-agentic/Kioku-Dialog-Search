@@ -181,7 +181,7 @@ def _notify_error(message: str) -> None:
 
         tooltip(message)
     except Exception:
-        pass
+        logger.exception("Could not display config dialog error notification")
 
 
 def _show_config_dialog(addon_module: str, on_check_updates=None) -> str:

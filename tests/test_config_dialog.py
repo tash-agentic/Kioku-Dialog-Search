@@ -336,8 +336,12 @@ def _install_fake_qt(monkeypatch, config, writes):
     aqt = types.ModuleType("aqt")
     aqt.mw = mw
     aqt.qt = qt
+    utils = types.ModuleType("aqt.utils")
+    utils.tooltip = lambda _msg: None
+    aqt.utils = utils
     monkeypatch.setitem(sys.modules, "aqt", aqt)
     monkeypatch.setitem(sys.modules, "aqt.qt", qt)
+    monkeypatch.setitem(sys.modules, "aqt.utils", utils)
     FakeDialog.exec_hook = None
     FakeDialog.last_instance = None
     return qt, mw
@@ -682,3 +686,27 @@ def test_open_config_action_write_failure_notifies_and_signals_fallback(
     FakeDialog.exec_hook = lambda dialog: _click(dialog, "Save")
     assert open_config_action("kioku_dialog_search") is False
     assert any("Could not save" in msg for msg in tooltips)
+
+
+def test_open_config_action_logs_tooltip_failure_and_still_signals_fallback(
+    fake_anki, monkeypatch, caplog
+):
+    from types import SimpleNamespace
+    from kioku_dialog_search.config_dialog import open_config_action
+
+    def broken_tooltip(_msg):
+        raise RuntimeError("tooltip unavailable")
+
+    def fail_write(_name, _data):
+        raise OSError("disk full")
+
+    monkeypatch.setitem(
+        sys.modules, "aqt.utils", SimpleNamespace(tooltip=broken_tooltip)
+    )
+    monkeypatch.setattr(fake_anki.mw.addonManager, "writeConfig", fail_write)
+    FakeDialog.exec_hook = lambda dialog: _click(dialog, "Save")
+    with caplog.at_level("ERROR", logger="kioku_dialog_search"):
+        assert open_config_action("kioku_dialog_search") is False
+    assert any(
+        "error notification" in record.message for record in caplog.records
+    )
