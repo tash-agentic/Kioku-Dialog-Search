@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import inspect
+import json
 import logging
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("kioku_dialog_search")
@@ -17,7 +19,44 @@ STABLE_RECOMMENDATION = (
 )
 
 DIALOG_TITLE = "Kioku Dialog Search — Settings"
+UNKNOWN_VERSION = "unknown"
 _NIGHTLY_ALIASES = frozenset({"nightly", "dev"})
+_MANIFEST_PATH = Path(__file__).resolve().parent.parent / "manifest.json"
+
+
+def _clean_version(value) -> str | None:
+    if isinstance(value, str):
+        text = value.strip()
+        if text:
+            return text
+    return None
+
+
+def installed_version() -> str:
+    """Return the installed add-on release version shown in Config.
+
+    Prefer the running package version, which the updater rewrites on install.
+    Fall back to ``manifest.json`` when that value is missing. Anki's add-on
+    list can still show the last manual-install version after a GitHub update.
+    """
+    try:
+        from . import __version__ as package_version
+    except ImportError:
+        package_version = None
+    cleaned = _clean_version(package_version)
+    if cleaned:
+        return cleaned
+
+    try:
+        payload = json.loads(_MANIFEST_PATH.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        logger.exception("Could not read the installed add-on version")
+        return UNKNOWN_VERSION
+    if isinstance(payload, dict):
+        cleaned = _clean_version(payload.get("human_version"))
+        if cleaned:
+            return cleaned
+    return UNKNOWN_VERSION
 
 
 def normalize_channel(value) -> str:
@@ -50,6 +89,10 @@ def _build_general_tab(qt, parent, config, on_check_updates):
     page.setObjectName("kiokuConfigGeneralTab")
     layout = qt.QVBoxLayout(page)
     layout.setContentsMargins(12, 12, 12, 12)
+
+    version_label = qt.QLabel(f"Installed version: {installed_version()}", page)
+    version_label.setObjectName("kiokuInstalledVersion")
+    layout.addWidget(version_label)
 
     channel_label = qt.QLabel("Update Channel", page)
     channel_label.setObjectName("kiokuUpdateChannelLabel")
